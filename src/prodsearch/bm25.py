@@ -4,9 +4,6 @@ from scipy.sparse import csr_matrix
 '''   
 def bm25_weights(cntr,k1= 1.2, b=0.75):
 
-    *** Actual formula but it was creating a non sparse matrix and about 386 GB of ram so i had to get help***
-
-
     tf = cntr.toarray().astype(np.float64)
     n_documents ,n_vocab = tf.shape
     document_frequency =  (tf > 0).sum(axis =0)
@@ -21,7 +18,7 @@ def bm25_weights(cntr,k1= 1.2, b=0.75):
     return weight
 
     '''
-
+# using only the non-zero counts, .toarray() consumes high ram
 def bm25_weights(cntr, k1=1.2, b=0.75):
     tf = cntr.data      
     n_documents, n_vocab = cntr.shape
