@@ -6,8 +6,8 @@ from nltk.stem import SnowballStemmer
 def clean_text(t):
     if t is None or pd.isna(t):
         return ""
-    t = html.unescape(t)
-    t = re.sub(r"</?[a-zA-Z][^>]*>", " ", t)   # html tags
+    t = html.unescape(t)  # html tags
+    t = re.sub(r"</?[a-zA-Z][^>]*>", " ", t)   
     return re.sub(r"\s+", " ", t).strip()
 
 stems = {}
