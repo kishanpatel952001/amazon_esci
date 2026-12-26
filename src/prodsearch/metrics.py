@@ -19,3 +19,20 @@ def ndcg(df, score_col, gains=gain_map, k=10):
         if ideal > 0:      # skip queries where everything is irrelevant
             scores.append(dcg(g, k) / ideal)
     return np.mean(scores)
+
+def recall_at_k(results,relevant,k=100):
+    scores = []
+    for q,rel in relevant.items():
+        match = set( results[q][:k]) & rel
+        scores.append(len(match) / len(rel))
+    return np.mean(scores)
+def mrr(results, relevant, k=10):
+    scores = []
+    for q, rel in relevant.items():
+        score = 0
+        for rank, pid in enumerate(results[q][:k], start=1):
+            if pid in rel:
+                score = 1 / rank
+                break
+        scores.append(score)
+    return np.mean(scores)
