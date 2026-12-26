@@ -10,8 +10,8 @@ def clean_text(t):
     t = re.sub(r"</?[a-zA-Z][^>]*>", " ", t)   # html tags
     return re.sub(r"\s+", " ", t).strip()
 
-    stems = {}
-    stemmer = SnowballStemmer("english")
+stems = {}
+stemmer = SnowballStemmer("english")
 def tokenize(text):
     text = clean_text(text).lower()
     out = []
