@@ -39,14 +39,3 @@ def bm25_weights(cntr, k1=1.2, b=0.75):
     return csr_matrix((bm25.astype(np.float32), cntr.indices, cntr.indptr), shape=cntr.shape)
 
 
-
-def search(query,vector,matrix,products,k=10):
-  # query -str
-  #vector - sklearncountverorise object
-  #matrix - transforming vector on one of columns
-  # product tile unique
-  q = vector.transform([query])
-  s = matrix @ q.T
-  s = s.toarray().ravel()
-
-  return products[np.argsort(-s)[:k]]
