@@ -5,3 +5,5 @@ nltk
 datasets
 pyarrow
 scipy
+faiss-cpu
+sentence-transformers
