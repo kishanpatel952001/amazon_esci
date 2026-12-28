@@ -32,7 +32,7 @@ I kept 10% of the train queries for validation. I split by query, so one query i
 
 **5. LightGBM.** Rank fusion does not see the actual scores and does not learn from the labels. So I trained a LightGBM ranker on the labelled train data and used it to sort the 100 hybrid results again. I was not sure it would work here, because it was trained on labelled products and not on search results. So I checked on validation first and ran it on test only after that.
 
-**6. API.** Till here everything was in notebooks. I put the full search in one file, `app.py`, so it can be used with a URL. It loads all the models and matrices once when the server starts, not on every query.
+**6. API.** Till here everything was in notebooks. I put the full search in one file, `app.py`, so it can be used with a URL. It loads all the models and matrices once when the server starts, not on every query. First it was reading the files from my Drive, so only I could run it. The files were too big for GitHub, so I put them on Hugging Face.
 
 ## Results
 
@@ -96,7 +96,13 @@ One search took around 0.6 seconds on Colab. I timed only one query, 5 times, so
 
 ## How to run
 
-I ran everything on Google Colab, and the data is saved in Google Drive at `MyDrive/esci_data`.
+**Only the API**
+
+Open [run_api](notebooks/run_api.ipynb) in Colab and run it. It does not need Google Drive. The files come from [Hugging Face](https://huggingface.co/datasets/Kishanpatel2130/amazon_esci), around 1.65 GB, so the first start takes time.
+
+**Everything from the start**
+
+I ran everything on Google Colab, and the notebooks save the data in Google Drive at `MyDrive/esci_data`.
 
 First make three folders in Drive: `esci_data/vectorizer`, `esci_data/bm25` and `esci_data/lightGBM`. Then run the notebooks in this order:
 
@@ -113,7 +119,7 @@ First make three folders in Drive: `esci_data/vectorizer`, `esci_data/bm25` and 
 11. [search_test](notebooks/search_test.ipynb): the full search in one function, to try it before making the API
 12. [run_api](notebooks/run_api.ipynb): starts the API and sends a query to it
 
-The API needs the files saved by the earlier notebooks, so it will not start without them. If your files are in some other place, change `data_dir` in `app.py`.
+The API uses my files from Hugging Face. To use the files you made, change `data_dir` in `app.py` to your folder.
 
 ## Code
 
@@ -132,4 +138,4 @@ The API needs the files saved by the earlier notebooks, so it will not start wit
 - TF-IDF was fitted only on train products but BM25 on all products, so that comparison is not fully fair.
 - I have not trained MiniLM on this data. It also reads only the first 256 tokens, so long descriptions get cut.
 - The search does not understand words like "not". For "# 2 pencils not sharpened" the first hybrid results are pencil sharpeners.
-- The API runs only inside Colab for now, it is not deployed anywhere.
+- I have run the API only on Colab, it is not deployed anywhere.
