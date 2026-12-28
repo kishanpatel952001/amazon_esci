@@ -10,7 +10,9 @@ from sentence_transformers import SentenceTransformer
 from prodsearch.search import search_bm25, search_semantic, rrf
 from prodsearch.features import bm25_pair, semantic_pair, word_match
 
-data_dir = '/content/drive/MyDrive/esci_data'
+from huggingface_hub import snapshot_download
+
+data_dir = snapshot_download('Kishanpatel2130/amazon_esci',repo_type='dataset')
 
 # loading once when the server starts
 all_products = pd.read_parquet(f'{data_dir}/all_products.parquet',columns=['product_id','product_title'])
