@@ -8,6 +8,7 @@ def search_bm25(query,vector,matrix,product_ids,k=100):
         s = matrix @ q.T
         s = s.toarray().ravel()
         top = np.argsort(-s)[:k]
+        top = top[s[top] > 0]    # no common word means no match
         result[qid] = product_ids[top]
     return result
 
