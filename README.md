@@ -1,14 +1,14 @@
 # Product search on Amazon ESCI
 
-You type something like "lawn mower tires" and it should find the right products and show the best ones on top. That is what I am trying to build here.
+You type something like "laptop bag" and it finds the right products out of 482,105 and shows the best ones on top.
 
-I started with simple keyword search and I am improving it one step at a time. TF-IDF, BM25, semantic search, a hybrid of the last two and a LightGBM ranking model are done. Next is an API.
-
-This is how the search works now:
+I started with simple keyword search and improved it one step at a time. This is how it works now:
 
 ```
-query -> BM25 top 100 + semantic top 100 -> rank fusion keeps 100 -> LightGBM sorts them again
+query -> BM25 top 100 + semantic top 100 -> rank fusion keeps 100 -> LightGBM sorts them again -> top 10
 ```
+
+It runs behind a small FastAPI endpoint. On test queries, MRR@10 went from 0.2757 with TF-IDF to 0.5310 with the full pipeline.
 
 ## Data
 
@@ -20,11 +20,25 @@ I am using the US small version of [Amazon ESCI](https://github.com/amazon-scien
 
 I kept 10% of the train queries for validation. I split by query, so one query is never in both parts.
 
+## How I got here
+
+**1. TF-IDF.** I wanted a simple baseline first, so that I have something to compare with. It only matches words, and about 10% of the test pairs got a score of 0.
+
+**2. BM25.** It also matches words, but it handles repeated words and long descriptions better. My first version used a normal matrix and it was too big for RAM, so I wrote it again using only the non-zero counts. It was much better than TF-IDF.
+
+**3. Semantic search.** BM25 can't match two different words with the same meaning. So I used `all-MiniLM-L6-v2` to convert products and queries into vectors, and FAISS to find the closest ones. Alone it did not beat BM25 in full search, but it found some products that BM25 missed.
+
+**4. Hybrid.** So I kept both. BM25 and semantic scores are on different scales and can't be added directly, so I used Reciprocal Rank Fusion (c = 60), which only looks at the rank. Recall@100 went from 0.5891 to 0.6237.
+
+**5. LightGBM.** Rank fusion does not see the actual scores and does not learn from the labels. So I trained a LightGBM ranker on the labelled train data and used it to sort the 100 hybrid results again. I was not sure it would work here, because it was trained on labelled products and not on search results. So I checked on validation first and ran it on test only after that.
+
+**6. API.** Till here everything was in notebooks. I put the full search in one file, `app.py`, so it can be used with a URL. It loads all the models and matrices once when the server starts, not on every query.
+
 ## Results
 
 All numbers are on test data, except where I have written validation.
 
-**1. Searching all 482,105 products**
+**Searching all 482,105 products**
 
 Only Exact products are counted as correct. There are 8,955 queries.
 
@@ -36,13 +50,7 @@ Only Exact products are counted as correct. There are 8,955 queries.
 | Hybrid | **0.6237** | 0.4931 |
 | Hybrid + LightGBM | **0.6237** | **0.5310** |
 
-For semantic search I used `all-MiniLM-L6-v2` to convert products and queries into vectors, and FAISS to find the closest ones.
-
-Semantic search alone did not beat BM25. But it finds some products that BM25 misses, so I combined both and got a better result. BM25 and semantic scores are on different scales and can't be added directly, so I used Reciprocal Rank Fusion (c = 60), which only looks at the rank.
-
-RRF does not see the actual scores and it does not learn from the labels. So I trained a LightGBM ranker on the labelled train data and used it to sort the 100 hybrid results again. Recall@100 stays the same because they are the same 100 products, only the order changes.
-
-I was not sure it would work here, because the ranker was trained on labelled products and not on search results. So I checked on validation first and ran it on test only after that.
+LightGBM does not change Recall@100 because they are the same 100 products, only the order changes. Its effect is visible in the top 10:
 
 | | Recall@10 | MRR@10 |
 |---|---|---|
@@ -51,7 +59,7 @@ I was not sure it would work here, because the ranker was trained on labelled pr
 | Hybrid (test) | 0.3112 | 0.4931 |
 | Hybrid + LightGBM (test) | **0.3325** | **0.5310** |
 
-**2. Sorting only the labelled products of each query**
+**Sorting only the labelled products of each query**
 
 | Method | NDCG@10 |
 |---|---|
@@ -62,17 +70,29 @@ I was not sure it would work here, because the ranker was trained on labelled pr
 | RRF | 0.7965 |
 | LightGBM | **0.8045** |
 
-For TF-IDF and BM25 I mixed the title score and the full text score. Title weight is 0.6 for TF-IDF (chosen on train) and 0.4 for BM25 (chosen on validation). Gains are E=7, S=3, C=1, I=0.
+For TF-IDF and BM25 I mixed the title score and the full text score here. Title weight is 0.6 for TF-IDF (chosen on train) and 0.4 for BM25 (chosen on validation). Gains are E=7, S=3, C=1, I=0.
 
 LightGBM uses 8 features: TF-IDF and BM25 scores on title and full text, semantic score, query length, title length, and how many query words are in the title. The last one took validation NDCG from 0.7989 to 0.8009, so I kept it.
 
-**Things to keep in mind**
+## API
 
-- Random order also gets about 0.70, because each query has only a few labelled products and many of them are relevant.
-- In full search, a product without a label is counted as wrong even if it is a good match. So the real recall may be higher.
-- TF-IDF was fitted only on train products but BM25 on all products, so that comparison is not fully fair.
-- I have not trained MiniLM on this data. It also reads only the first 256 tokens, so long descriptions get cut.
-- The search does not understand words like "not". For "# 2 pencils not sharpened" the first hybrid results are pencil sharpeners.
+```
+GET /search?q=laptop bag&k=10
+```
+
+`q` is the query and `k` is how many products you want (10 if you don't give it). It returns the product id, title and score of each product.
+
+FastAPI also gives a page at `/docs` where you can try it without writing any code:
+
+![search for laptop bag in the docs page](images/api_request.png)
+
+This is what comes back for "laptop bag":
+
+![top results for laptop bag](images/api_response.png)
+
+The score is only for sorting the products of one query, it is not a probability.
+
+One search took around 0.6 seconds on Colab. I timed only one query, 5 times, so take it as a rough number.
 
 ## How to run
 
@@ -90,21 +110,26 @@ First make three folders in Drive: `esci_data/vectorizer`, `esci_data/bm25` and 
 8. [ranker_features](notebooks/ranker_features.ipynb): makes the features for LightGBM
 9. [lgbm](notebooks/lgbm.ipynb): trains the ranker
 10. [rerank](notebooks/rerank.ipynb): hybrid search + LightGBM, on validation and then test
+11. [search_test](notebooks/search_test.ipynb): the full search in one function, to try it before making the API
+12. [run_api](notebooks/run_api.ipynb): starts the API and sends a query to it
+
+The API needs the files saved by the earlier notebooks, so it will not start without them. If your files are in some other place, change `data_dir` in `app.py`.
 
 ## Code
 
-The functions I use in more than one notebook are in `src/prodsearch`:
+`app.py` is the API. The functions I use in more than one notebook are in `src/prodsearch`:
 
 - `text.py`: text cleaning and stemming
-- `bm25.py`: BM25 written with sparse matrices, because the normal matrix was too big for RAM
+- `bm25.py`: BM25 written with sparse matrices
 - `search.py`: BM25 search, semantic search and rank fusion
-- `features.py`: scores for query-product pairs, used by the ranker
+- `features.py`: features for query-product pairs, used by the ranker
 - `metrics.py`: NDCG, Recall@k and MRR
 
-## Next
+## Things to keep in mind
 
-- [x] semantic search with FAISS
-- [x] combine BM25 and semantic search
-- [x] LightGBM ranking model
-- [x] use the ranker on hybrid search results
-- [ ] FastAPI search endpoint
+- Random order also gets about 0.70 NDCG, because each query has only a few labelled products and many of them are relevant.
+- In full search, a product without a label is counted as wrong even if it is a good match. So the real recall may be higher.
+- TF-IDF was fitted only on train products but BM25 on all products, so that comparison is not fully fair.
+- I have not trained MiniLM on this data. It also reads only the first 256 tokens, so long descriptions get cut.
+- The search does not understand words like "not". For "# 2 pencils not sharpened" the first hybrid results are pencil sharpeners.
+- The API runs only inside Colab for now, it is not deployed anywhere.
