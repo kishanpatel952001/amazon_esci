@@ -8,3 +8,5 @@ scipy
 faiss-cpu
 sentence-transformers
 lightgbm
+fastapi 
+uvicorn
