@@ -4,21 +4,25 @@ import pandas as pd
 esci_map = {'E': 1, 'S': 0.1, 'C': 0.01, 'I': 0}    # gains used in the ESCI repo
 gain_map = {'E': 7, 'S': 3, 'C': 1, 'I': 0}   # 2^rel - 1 for rel = 3,2,1,0
 
-def dcg(gains, k):
-    gains = gains[:k]
-    return np.sum(gains / np.log2(np.arange(2, len(gains) + 2)))
+def dcg(gains,k):
+    total = 0
+    rank = 1
+    for g in gains[:k]:
+        total += g / np.log2(rank+1)
+        rank += 1
+    return total
 
-def ndcg(df, score_col, gains=gain_map, k=10):
-    temp = df[["query_id", score_col]].copy()
-    temp["gain"] = df["esci_label"].map(gains)
-    temp = temp.sort_values(score_col, ascending=False, kind="stable")
+def ndcg(df,score_col,gains=gain_map,k=10):
     scores = []
-    for _, g in temp.groupby("query_id")["gain"]:
-        g = g.to_numpy()
-        ideal = dcg(np.sort(g)[::-1], k)
-        if ideal > 0:      # skip queries where everything is irrelevant
-            scores.append(dcg(g, k) / ideal)
+    for q,d in df.groupby('query_id'):
+        d = d.sort_values(score_col,ascending=False,kind='stable')
+        my_order = [gains[x] for x in d['esci_label']]
+        best_order = sorted(my_order,reverse=True)
+        best = dcg(best_order,k)
+        if best > 0:
+            scores.append(dcg(my_order,k) / best)
     return np.mean(scores)
+
 
 def recall_at_k(results,relevant,k=100):
     scores = []
