@@ -17,3 +17,10 @@ def semantic_pair(df,rows,model,emb,step=50000):
         q = q_emb[q_rows[i:i+step]]
         result.append((p*q).sum(axis=1))
     return np.concatenate(result)
+
+def word_match(query,title):
+    q = set(tokenize(query))
+    t = set(tokenize(title))
+    if len(q) == 0:
+        return 0
+    return len(q & t) / len(q)
