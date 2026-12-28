@@ -1,4 +1,5 @@
 import numpy as np
+from prodsearch.text import tokenize
 
 def bm25_pair(df,rows,vector,matrix):
     q = vector.transform(df['query'])
