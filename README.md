@@ -1,38 +1,29 @@
 # Product search on Amazon ESCI
 
-You type something like "laptop bag" and it finds the right products out of 482,105 and shows the best ones on top.
-
-I started with simple keyword search and improved it one step at a time. This is how it works now:
+You type something like "laptop bag" and it gives the top 10 products out of 482,105.
 
 ```
 query -> BM25 top 100 + semantic top 100 -> rank fusion keeps 100 -> LightGBM sorts them again -> top 10
 ```
 
-It runs behind a small FastAPI endpoint. On test queries, MRR@10 went from 0.2757 with TF-IDF to 0.5310 with the full pipeline.
 
 ## Data
 
-I am using the US small version of [Amazon ESCI](https://github.com/amazon-science/esci-data).
-
-- 419,653 train and 181,701 test query-product pairs
-- 482,105 products
-- every pair has a label: Exact (E), Substitute (S), Complement (C) or Irrelevant (I)
-
-I kept 10% of the train queries for validation. I split by query, so one query is never in both parts.
+Data is the US small version of Amazon ESCI, with 419,653 train and 181,701 test query-product pairs. Each pair is labelled Exact, Substitute, Complement or Irrelevant. I kept 10% of the train queries for validation, split by query so that no query is in both parts.
 
 ## How I got here
 
-**1. TF-IDF.** I wanted a simple baseline first, so that I have something to compare with. It only matches words, and about 10% of the test pairs got a score of 0.
+**1. TF-IDF.** : started with this as a simple baseline, on stemmed words.
 
-**2. BM25.** It also matches words, but it handles repeated words and long descriptions better. My first version used a normal matrix and it was too big for RAM, so I wrote it again using only the non-zero counts. It was much better than TF-IDF.
+**2. BM25(k1 = 1.2, b = 0.75)** handles repeated words and long text better. I wrote it myself. The first version used a dense matrix and did not fit in RAM, so I changed it to a sparse one.
 
-**3. Semantic search.** BM25 can't match two different words with the same meaning. So I used `all-MiniLM-L6-v2` to convert products and queries into vectors, and FAISS to find the closest ones. Alone it did not beat BM25 in full search, but it found some products that BM25 missed.
+**3. Semantic search.** BM25 can't match different words with the same meaning, so I used all-MiniLM-L6-v2 embeddings with a FAISS flat index (exact search, cosine similarity).
 
-**4. Hybrid.** So I kept both. BM25 and semantic scores are on different scales and can't be added directly, so I used Reciprocal Rank Fusion (c = 60), which only looks at the rank. Recall@100 went from 0.5891 to 0.6237.
+**4. Hybrid.** semantic alone was worse than BM25 but found some products BM25 missed. Their scores are on different scales, so I combined the ranks with Reciprocal Rank Fusion (c = 60).
 
-**5. LightGBM.** Rank fusion does not see the actual scores and does not learn from the labels. So I trained a LightGBM ranker on the labelled train data and used it to sort the 100 hybrid results again. I was not sure it would work here, because it was trained on labelled products and not on search results. So I checked on validation first and ran it on test only after that.
+**5. LightGBM.** RRF does not use the actual scores or the labels, so I trained a LambdaRank model to sort the 100 hybrid results again. It uses 8 features: TF-IDF and BM25 scores on title and full text, semantic score, query length, title length and word match with the title.
 
-**6. API.** Till here everything was in notebooks. I put the full search in one file, `app.py`, so it can be used with a URL. It loads all the models and matrices once when the server starts, not on every query. First it was reading the files from my Drive, so only I could run it. The files were too big for GitHub, so I put them on Hugging Face.
+**6. API.**put everything in app.py using FastAPI. Models and matrices load once when the server starts, not on every query.
 
 ## Results
 
@@ -40,7 +31,7 @@ All numbers are on test data, except where I have written validation.
 
 **Searching all 482,105 products**
 
-Only Exact products are counted as correct. There are 8,955 queries.
+Searching all 482,105 products for 8,955 test queries. Only Exact products are counted as correct.
 
 | Method | Recall@100 | MRR@10 |
 |---|---|---|
@@ -63,7 +54,6 @@ LightGBM does not change Recall@100 because they are the same 100 products, only
 
 | Method | NDCG@10 |
 |---|---|
-| Random order | 0.6966 |
 | TF-IDF | 0.7787 |
 | BM25 | 0.7869 |
 | Semantic | 0.7924 |
@@ -80,9 +70,6 @@ LightGBM uses 8 features: TF-IDF and BM25 scores on title and full text, semanti
 GET /search?q=laptop bag&k=10
 ```
 
-`q` is the query and `k` is how many products you want (10 if you don't give it). It returns the product id, title and score of each product.
-
-FastAPI also gives a page at `/docs` where you can try it without writing any code:
 
 ![search for laptop bag in the docs page](images/api_request.png)
 
@@ -92,19 +79,16 @@ This is what comes back for "laptop bag":
 
 The score is only for sorting the products of one query, it is not a probability.
 
-One search took around 0.6 seconds on Colab. I timed only one query, 5 times, so take it as a rough number.
 
 ## How to run
 
 **Only the API**
 
-Open [run_api](notebooks/run_api.ipynb) in Colab and run it. It does not need Google Drive. The files come from [Hugging Face](https://huggingface.co/datasets/Kishanpatel2130/amazon_esci), around 1.65 GB, so the first start takes time.
+Open [run_api](notebooks/run_api.ipynb) in Colab and run it.the first start may take some time.
 
 **Everything from the start**
 
-I ran everything on Google Colab, and the notebooks save the data in Google Drive at `MyDrive/esci_data`.
-
-First make three folders in Drive: `esci_data/vectorizer`, `esci_data/bm25` and `esci_data/lightGBM`. Then run the notebooks in this order:
+To run everything from the start, change the data paths in the notebooks to your own folder. Make three folders inside it first: vectorizer, bm25 and lightGBM. Then run the notebooks in this order:
 
 1. [data_prep](notebooks/data_prep.ipynb): downloads the data, cleans the text and saves train and test
 2. [tfidf_baseline](notebooks/tfidf_baseline.ipynb): TF-IDF scores and NDCG
@@ -119,7 +103,11 @@ First make three folders in Drive: `esci_data/vectorizer`, `esci_data/bm25` and 
 11. [search_test](notebooks/search_test.ipynb): the full search in one function, to try it before making the API
 12. [run_api](notebooks/run_api.ipynb): starts the API and sends a query to it
 
-The API uses my files from Hugging Face. To use the files you made, change `data_dir` in `app.py` to your folder.
+I changed my GitHub username, so if git clone gives an error in any notebook, use this link:
+
+```
+git clone https://github.com/iamkishan-patel/amazon_esci.git
+```
 
 ## Code
 
@@ -133,9 +121,6 @@ The API uses my files from Hugging Face. To use the files you made, change `data
 
 ## Things to keep in mind
 
-- Random order also gets about 0.70 NDCG, because each query has only a few labelled products and many of them are relevant.
-- In full search, a product without a label is counted as wrong even if it is a good match. So the real recall may be higher.
-- TF-IDF was fitted only on train products but BM25 on all products, so that comparison is not fully fair.
 - I have not trained MiniLM on this data. It also reads only the first 256 tokens, so long descriptions get cut.
 - The search does not understand words like "not". For "# 2 pencils not sharpened" the first hybrid results are pencil sharpeners.
 - I have run the API only on Colab, it is not deployed anywhere.
