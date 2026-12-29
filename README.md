@@ -41,7 +41,6 @@ Searching all 482,105 products for 8,955 test queries. Only Exact products are c
 | Hybrid | **0.6237** | 0.4931 |
 | Hybrid + LightGBM | **0.6237** | **0.5310** |
 
-LightGBM does not change Recall@100 because they are the same 100 products, only the order changes. Its effect is visible in the top 10:
 
 | | Recall@10 | MRR@10 |
 |---|---|---|
